@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../lib/supabase";
 import {
   Eye,
@@ -73,33 +73,26 @@ export default function AdminPortalPage() {
     return json.isAdmin ? json.email : null;
   };
 
-  const fetchAdminData = async () => {
-    const [leadsRes, quotesRes, statsRes] = await Promise.all([
-      supabase
-        .from("partner_leads")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("quotes")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("site_stats")
-        .select("total_visits")
-        .eq("id", "main_site")
-        .single(),
-    ]);
+  const fetchAdminData = useCallback(async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-    if (!leadsRes.error && leadsRes.data) {
-      setLeads(leadsRes.data);
-    }
-    if (!quotesRes.error && quotesRes.data) {
-      setQuotes(quotesRes.data);
-    }
-    if (!statsRes.error && statsRes.data) {
-      setVisitorCount(Number(statsRes.data.total_visits) || 0);
-    }
-  };
+    if (!session?.access_token) return;
+
+    const res = await fetch("/api/admin/data", {
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+      },
+    });
+
+    if (!res.ok) return;
+
+    const json = await res.json();
+    setLeads(Array.isArray(json.leads) ? json.leads : []);
+    setQuotes(Array.isArray(json.quotes) ? json.quotes : []);
+    setVisitorCount(Number(json.visitorCount) || 0);
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -112,11 +105,11 @@ export default function AdminPortalPage() {
       if (verifiedEmail) {
         setAdminEmail(verifiedEmail);
         setIsAdminLoggedIn(true);
-        fetchAdminData();
+        await fetchAdminData();
       }
     };
     checkSession();
-  }, []);
+  }, [fetchAdminData]);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,7 +139,7 @@ export default function AdminPortalPage() {
     setAdminEmail(verifiedEmail);
     setIsAdminLoggedIn(true);
     setAdminPassword("");
-    fetchAdminData();
+    await fetchAdminData();
   };
 
   const handleAdminForgotPassword = async () => {
