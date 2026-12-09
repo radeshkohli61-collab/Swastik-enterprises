@@ -3,9 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
 const CACHE_TTL_MS = 5 * 60_000;
+const MAX_RATE_MAP_SIZE = 2000;
 
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 let cachedPayload: { data: unknown; expiresAt: number } | null = null;
+
+const noStoreHeaders = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+};
 
 function getClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -15,10 +20,20 @@ function getClientIp(req: NextRequest): string {
   return req.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
+function pruneExpiredRateLimits(now: number) {
+  if (rateLimitMap.size <= MAX_RATE_MAP_SIZE) return;
+  for (const [key, val] of rateLimitMap.entries()) {
+    if (val.resetAt <= now) {
+      rateLimitMap.delete(key);
+    }
+  }
+}
+
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
-  const entry = rateLimitMap.get(ip);
+  pruneExpiredRateLimits(now);
 
+  const entry = rateLimitMap.get(ip);
   if (!entry || entry.resetAt <= now) {
     rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return false;
@@ -37,17 +52,13 @@ export async function GET(req: NextRequest) {
   if (isRateLimited(ip)) {
     return NextResponse.json(
       { error: "Too many requests. Please try again later." },
-      { status: 429, headers: { "Cache-Control": "no-store" } },
+      { status: 429, headers: noStoreHeaders },
     );
   }
 
   const now = Date.now();
   if (cachedPayload && cachedPayload.expiresAt > now) {
-    return NextResponse.json(cachedPayload.data, {
-      headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-      },
-    });
+    return NextResponse.json(cachedPayload.data, { headers: noStoreHeaders });
   }
 
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
@@ -57,7 +68,7 @@ export async function GET(req: NextRequest) {
     console.error("Google Reviews environment variables missing");
     return NextResponse.json(
       { error: "Reviews service unavailable" },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
+      { status: 503, headers: noStoreHeaders },
     );
   }
 
@@ -66,12 +77,16 @@ export async function GET(req: NextRequest) {
       placeId,
     )}&fields=name,rating,user_ratings_total,reviews&key=${encodeURIComponent(apiKey)}`;
 
-    const upstreamRes = await fetch(url, { cache: "no-store" });
+    const upstreamRes = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+
     if (!upstreamRes.ok) {
       console.error("Google Places HTTP error:", upstreamRes.status);
       return NextResponse.json(
         { error: "Unable to load reviews at this time" },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
+        { status: 502, headers: noStoreHeaders },
       );
     }
 
@@ -80,7 +95,7 @@ export async function GET(req: NextRequest) {
       console.error("Google Places API status:", upstreamJson.status);
       return NextResponse.json(
         { error: "Unable to load reviews at this time" },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
+        { status: 502, headers: noStoreHeaders },
       );
     }
 
@@ -97,16 +112,12 @@ export async function GET(req: NextRequest) {
       expiresAt: now + CACHE_TTL_MS,
     };
 
-    return NextResponse.json(payload, {
-      headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-      },
-    });
+    return NextResponse.json(payload, { headers: noStoreHeaders });
   } catch (err) {
     console.error("Google Reviews fetch failed:", err);
     return NextResponse.json(
       { error: "Unable to load reviews at this time" },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
+      { status: 500, headers: noStoreHeaders },
     );
   }
 }

@@ -27,7 +27,6 @@ function isTrustedRequest(req: NextRequest): boolean {
     }
   }
 
-  // Allow same-origin navigation/fetch when Origin & Referer are omitted
   return true;
 }
 
