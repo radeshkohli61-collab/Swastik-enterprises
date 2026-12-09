@@ -87,15 +87,35 @@ export default function PartnerRewards() {
   );
 
   useEffect(() => {
+    let active = true;
+
     const initSession = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (session?.user?.id && session.user.email) {
+      if (active && session?.user?.id && session.user.email) {
         await loadPartnerSession(session.user.id, session.user.email);
       }
     };
     initSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user?.id && session.user.email) {
+        void loadPartnerSession(session.user.id, session.user.email);
+      } else {
+        setIsLoggedIn(false);
+        setUserId(null);
+        setLeads([]);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, [loadPartnerSession]);
 
   // 2. Supabase Auth Login + Fetch Partner Profile & Own Leads
@@ -240,17 +260,18 @@ export default function PartnerRewards() {
     (l) => l.status === "Verified & Paid",
   ).length;
 
-  const calculateTotalEarnings = (count: number) => {
-    const base = count * 1000;
+  // Calculate payout value strictly from verified & paid bookings
+  const calculateTotalEarnings = (verifiedCount: number) => {
+    const base = verifiedCount * 1000;
     let milestoneBonus = 0;
-    if (count >= 100) milestoneBonus = 25000;
-    else if (count >= 50) milestoneBonus = 10000;
-    else if (count >= 25) milestoneBonus = 2500;
-    else if (count >= 10) milestoneBonus = 1000;
+    if (verifiedCount >= 100) milestoneBonus = 25000;
+    else if (verifiedCount >= 50) milestoneBonus = 10000;
+    else if (verifiedCount >= 25) milestoneBonus = 2500;
+    else if (verifiedCount >= 10) milestoneBonus = 1000;
     return base + milestoneBonus;
   };
 
-  const totalEstimatedEarnings = calculateTotalEarnings(totalSubmittedCount);
+  const totalEstimatedEarnings = calculateTotalEarnings(verifiedLeadsCount);
 
   return (
     <div className="bg-stone-50 min-h-screen text-stone-900 pb-28 overflow-x-hidden w-full max-w-full">
@@ -314,7 +335,7 @@ export default function PartnerRewards() {
             </div>
             <div className="bg-amber-500/10 p-6 rounded-2xl border border-amber-500/30 shadow-xs flex flex-col justify-between">
               <span className="text-xs text-amber-700 font-bold uppercase tracking-wider">
-                Total Payout Value
+                Verified Payout Value
               </span>
               <div className="text-3xl font-black text-amber-600 mt-3">
                 ₹{totalEstimatedEarnings.toLocaleString("en-IN")}

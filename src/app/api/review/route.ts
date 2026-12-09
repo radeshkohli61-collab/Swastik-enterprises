@@ -1,46 +1,112 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET() {
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 30;
+const CACHE_TTL_MS = 5 * 60_000;
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+let cachedPayload: { data: unknown; expiresAt: number } | null = null;
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0].trim();
+  }
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(ip);
+
+  if (!entry || entry.resetAt <= now) {
+    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return true;
+  }
+
+  entry.count += 1;
+  return false;
+}
+
+export async function GET(req: NextRequest) {
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again later." },
+      { status: 429, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const now = Date.now();
+  if (cachedPayload && cachedPayload.expiresAt > now) {
+    return NextResponse.json(cachedPayload.data, {
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      },
+    });
+  }
+
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   const placeId = process.env.GOOGLE_PLACE_ID;
 
   if (!apiKey || !placeId) {
+    console.error("Google Reviews environment variables missing");
     return NextResponse.json(
-      { error: "Missing GOOGLE_PLACES_API_KEY or GOOGLE_PLACE_ID" },
-      { status: 500 },
+      { error: "Reviews service unavailable" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 
   try {
-    const response = await fetch(
-      `https://places.googleapis.com/v1/places/${placeId}?fields=displayName,rating,userRatingCount,reviews,googleMapsUri&key=${apiKey}`,
-      {
-        headers: {
-          "Content-Type": "application/json",
-        },
-        next: { revalidate: 3600 }, // Auto-refreshes from Google every 1 hour
-      },
-    );
+    const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
+      placeId,
+    )}&fields=name,rating,user_ratings_total,reviews&key=${encodeURIComponent(apiKey)}`;
 
-    if (!response.ok) {
-      const errorData = await response.json();
+    const upstreamRes = await fetch(url, { cache: "no-store" });
+    if (!upstreamRes.ok) {
+      console.error("Google Places HTTP error:", upstreamRes.status);
       return NextResponse.json(
-        { error: "Failed to fetch Google reviews", details: errorData },
-        { status: response.status },
+        { error: "Unable to load reviews at this time" },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
       );
     }
 
-    const data = await response.json();
-    return NextResponse.json({
-      rating: data.rating || 4.9,
-      totalReviews: data.userRatingCount || 0,
-      mapsUrl: data.googleMapsUri || "https://maps.google.com",
-      reviews: data.reviews || [],
+    const upstreamJson = await upstreamRes.json();
+    if (upstreamJson.status !== "OK" || !upstreamJson.result) {
+      console.error("Google Places API status:", upstreamJson.status);
+      return NextResponse.json(
+        { error: "Unable to load reviews at this time" },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const payload = {
+      rating: upstreamJson.result.rating ?? null,
+      totalReviews: upstreamJson.result.user_ratings_total ?? 0,
+      reviews: Array.isArray(upstreamJson.result.reviews)
+        ? upstreamJson.result.reviews
+        : [],
+    };
+
+    cachedPayload = {
+      data: payload,
+      expiresAt: now + CACHE_TTL_MS,
+    };
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      },
     });
-  } catch {
+  } catch (err) {
+    console.error("Google Reviews fetch failed:", err);
     return NextResponse.json(
-      { error: "Server error fetching reviews" },
-      { status: 500 },
+      { error: "Unable to load reviews at this time" },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
 }
