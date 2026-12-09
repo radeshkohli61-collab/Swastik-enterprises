@@ -81,6 +81,10 @@ const VIDEO_GALLERY_ITEMS: MediaItem[] = [
   },
 ];
 
+const blockMediaAction = (e: React.SyntheticEvent) => {
+  e.preventDefault();
+};
+
 export default function PhotoGallery() {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [lightboxItem, setLightboxItem] = useState<MediaItem | null>(null);
@@ -117,11 +121,6 @@ export default function PhotoGallery() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
-
-  const blockMediaAction = (e: React.SyntheticEvent) => {
-    e.preventDefault();
-    return false;
-  };
 
   return (
     <section
@@ -253,6 +252,7 @@ export default function PhotoGallery() {
           <div
             onClick={(e) => e.stopPropagation()}
             onContextMenu={blockMediaAction}
+            onDoubleClick={blockMediaAction}
             className="relative max-w-md w-full bg-stone-900 rounded-2xl overflow-hidden border border-stone-800 shadow-2xl"
           >
             <button
@@ -268,8 +268,12 @@ export default function PhotoGallery() {
                 <video
                   src={lightboxItem.videoUrl}
                   controls
+                  controlsList="nodownload"
+                  disablePictureInPicture
                   autoPlay
                   playsInline
+                  onContextMenu={blockMediaAction}
+                  onDoubleClick={blockMediaAction}
                   className="max-h-full max-w-full object-contain"
                 />
               ) : (
@@ -379,6 +383,8 @@ function VideoCard({
   return (
     <div
       onClick={onOpenLightbox}
+      onContextMenu={blockMediaAction}
+      onDoubleClick={blockMediaAction}
       className="group relative aspect-9/16 rounded-2xl overflow-hidden bg-stone-900 cursor-pointer border border-stone-200 shadow-sm flex flex-col justify-between"
     >
       <video
@@ -387,6 +393,10 @@ function VideoCard({
         poster={thumbnailUrl}
         preload="metadata"
         playsInline
+        controlsList="nodownload"
+        disablePictureInPicture
+        onContextMenu={blockMediaAction}
+        onDoubleClick={blockMediaAction}
         onEnded={() => {
           setActiveVideoId(null);
           setHasEnded(true);

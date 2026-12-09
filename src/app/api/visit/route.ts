@@ -6,9 +6,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ counted: false });
   }
 
+  const ua = req.headers.get("user-agent") || "";
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("host");
+  if (!ua || (origin && host && !origin.includes(host))) {
+    return NextResponse.json({ counted: false }, { status: 403 });
+  }
+
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
   );
 
   const { error } = await supabaseAdmin.rpc("increment_site_visits");
@@ -20,6 +28,7 @@ export async function POST(req: NextRequest) {
   res.cookies.set("swastik_v", "1", {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24,
   });

@@ -13,38 +13,10 @@ export default function QuoteForm() {
     venue: "",
     notes: "",
   });
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
 
-    try {
-      const res = await fetch("/api/quotes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: formData.name,
-          phone: formData.phone,
-          event_type: formData.eventType,
-          event_date: formData.eventDate || null,
-          location: formData.venue,
-          guest_count: "Not specified",
-          details: formData.notes,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        console.error("Error saving quote:", err.error || res.statusText);
-      }
-    } catch (err) {
-      console.error("Network error saving quote:", err);
-    }
-
-    setIsSubmitting(false);
-
-    // Open WhatsApp with prefilled message
     const message = `*New Event Enquiry - ${SITE_CONFIG.name}*
 *Name:* ${formData.name}
 *Phone:* ${formData.phone}
@@ -67,7 +39,7 @@ export default function QuoteForm() {
             Let&apos;s Plan Your Event
           </h2>
           <p className="text-stone-300 mt-2">
-            Share your occasion details and get a customized concept & quote
+            Share your occasion details and get a customized concept &amp; quote
             directly on WhatsApp.
           </p>
         </div>
@@ -119,8 +91,8 @@ export default function QuoteForm() {
               }
               className="w-full rounded-xl bg-stone-900 border border-stone-700 px-4 py-3 text-white focus:outline-none focus:border-amber-500"
             >
-              <option>Wedding & Mandap Decor</option>
-              <option>Tent House, Lighting & Sound</option>
+              <option>Wedding &amp; Mandap Decor</option>
+              <option>Tent House, Lighting &amp; Sound</option>
               <option>Haldi / Mehendi / Sangeet</option>
               <option>Birthday / Family Celebration</option>
               <option>Corporate / Institutional Event</option>
@@ -144,7 +116,7 @@ export default function QuoteForm() {
 
           <div className="md:col-span-2">
             <label className="block text-sm font-medium text-stone-300 mb-2">
-              Venue / Location & Requirements
+              Venue / Location &amp; Requirements
             </label>
             <textarea
               rows={3}
@@ -160,13 +132,9 @@ export default function QuoteForm() {
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-colors"
             >
-              <Send className="w-4 h-4" />{" "}
-              {isSubmitting
-                ? "Saving & Opening..."
-                : "Send Enquiry via WhatsApp"}
+              <Send className="w-4 h-4" /> Send Enquiry via WhatsApp
             </button>
           </div>
         </form>
