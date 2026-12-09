@@ -5,13 +5,14 @@ import { supabase } from "../lib/supabase";
 
 export default function VisitorTracker() {
   useEffect(() => {
-    const trackedKey = "swastik_visit_tracked";
-    if (sessionStorage.getItem(trackedKey)) return;
+    const key = "swastik_visit_counted_v1";
+    if (typeof window === "undefined") return;
+    if (sessionStorage.getItem(key)) return;
 
-    sessionStorage.setItem(trackedKey, "true");
+    sessionStorage.setItem(key, "1");
     supabase.rpc("increment_site_visits").then(({ error }) => {
       if (error) {
-        console.error("Failed to record visit:", error.message);
+        sessionStorage.removeItem(key);
       }
     });
   }, []);

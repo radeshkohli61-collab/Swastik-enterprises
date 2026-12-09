@@ -113,7 +113,7 @@ export default function Footer({ onNavigate }: FooterProps) {
               <li className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <span className="text-stone-400">
-                  Main Bazar, Sunderbani, Distt. Rajouri, J&amp;K - 185153
+                  Sunderbani, Distt. Rajouri, J&amp;K - 185153
                 </span>
               </li>
               <li className="flex items-center gap-3">

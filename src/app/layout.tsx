@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Swastik Enterprises | Event Planning, Tent & Decor Experts",
   description:
-    "Plan • Decor • Celebrate — GST Registered Event & Tent Contractor in Sunderbani, J&K.",
+    "Plan • Decor • Celebrate — GST Registered Event & Tent Contractor in Rajouri, J&K.",
 };
 
 export default function RootLayout({

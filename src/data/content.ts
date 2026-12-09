@@ -1,10 +1,10 @@
 export const SITE_CONFIG = {
   name: "Swastik Enterprises",
   tagline: "PLAN · DECOR · CELEBRATE",
-  phone: "+91 98765 43210", // Replace with your actual number
-  whatsappNumber: "919876543210", // Country code + number without '+'
-  email: "info@swastikenterprises.in",
-  address: "Main Bazar, Sunderbani, Jammu & Kashmir", // Update as needed
+  phone: "+91 8825005251", // Replace with your actual number
+  whatsappNumber: "918825005251", // Country code + number without '+'
+  email: "swastikenterprises5251@gmail.com",
+  address: "Sunderbani, Distt. Rajouri, J&amp;K", // Update as needed
 };
 
 export const HERO_CONTENT = {

@@ -41,12 +41,12 @@ interface AdminQuote {
   created_at: string;
 }
 
-// Allowed Admin Emails (from .env.local or default fallback)
-const ALLOWED_ADMINS = (
-  process.env.NEXT_PUBLIC_ADMIN_EMAILS || "kohlirishi61@gmail.com"
-)
-  .split(",")
-  .map((e) => e.trim().toLowerCase());
+const QUOTE_STATUS_STYLES: Record<string, string> = {
+  New: "bg-stone-950 border-stone-700 text-stone-200",
+  Contacted: "bg-sky-500/15 border-sky-500/50 text-sky-300",
+  Booked: "bg-emerald-500/15 border-emerald-500/60 text-emerald-300",
+  Closed: "bg-amber-500/15 border-amber-500/50 text-amber-300",
+};
 
 export default function AdminPortalPage() {
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
@@ -59,7 +59,20 @@ export default function AdminPortalPage() {
   const [quotes, setQuotes] = useState<AdminQuote[]>([]);
   const [visitorCount, setVisitorCount] = useState<number>(0);
 
-  // Fetch all leads, quotes, and visitor stats once admin is authenticated
+  const verifyAdminToken = async (
+    accessToken: string,
+  ): Promise<string | null> => {
+    const res = await fetch("/api/admin/verify", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.isAdmin ? json.email : null;
+  };
+
   const fetchAdminData = async () => {
     const [leadsRes, quotesRes, statsRes] = await Promise.all([
       supabase
@@ -88,16 +101,16 @@ export default function AdminPortalPage() {
     }
   };
 
-  // Check if an active admin session already exists on page load
   useEffect(() => {
     const checkSession = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
 
-      const userEmail = session?.user?.email?.toLowerCase();
-      if (userEmail && ALLOWED_ADMINS.includes(userEmail)) {
-        setAdminEmail(userEmail);
+      if (!session?.access_token) return;
+      const verifiedEmail = await verifyAdminToken(session.access_token);
+      if (verifiedEmail) {
+        setAdminEmail(verifiedEmail);
         setIsAdminLoggedIn(true);
         fetchAdminData();
       }
@@ -105,44 +118,43 @@ export default function AdminPortalPage() {
     checkSession();
   }, []);
 
-  // 1. Admin Login via Supabase Auth + Record Verification
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = adminEmail.toLowerCase().trim();
 
-    if (!ALLOWED_ADMINS.includes(cleanEmail)) {
-      alert("Access Denied: This email is not registered as an Admin.");
-      return;
-    }
-
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: adminPassword,
     });
-    setLoading(false);
 
-    if (error) {
-      alert("Admin Login Failed: " + error.message);
+    if (error || !data.session?.access_token) {
+      setLoading(false);
+      alert("Admin Login Failed: " + (error?.message || "Invalid credentials"));
       return;
     }
 
+    const verifiedEmail = await verifyAdminToken(data.session.access_token);
+    setLoading(false);
+
+    if (!verifiedEmail) {
+      await supabase.auth.signOut();
+      alert("Access Denied: This account is not authorized as an Admin.");
+      return;
+    }
+
+    setAdminEmail(verifiedEmail);
     setIsAdminLoggedIn(true);
     setAdminPassword("");
     fetchAdminData();
   };
 
-  // 2. Supabase Forgot Password for Admin
   const handleAdminForgotPassword = async () => {
     const cleanEmail = adminEmail.toLowerCase().trim();
     if (!cleanEmail) {
       alert(
-        "Enter your Admin Email Address above first, then click Forgot Password.",
+        "Enter your email address above first, then click Forgot Password.",
       );
-      return;
-    }
-    if (!ALLOWED_ADMINS.includes(cleanEmail)) {
-      alert("Access Denied: This email is not registered as an Admin.");
       return;
     }
 
@@ -155,36 +167,67 @@ export default function AdminPortalPage() {
       return;
     }
 
-    alert(`Password reset link sent to ${cleanEmail}!`);
+    alert(
+      "If this account is registered, a password reset link has been sent.",
+    );
   };
 
-  // 3. Update Partner Lead Status (Pending / Verified & Paid / Rejected)
-  const updateLeadStatus = async (id: string, newStatus: string) => {
-    const { error } = await supabase
-      .from("partner_leads")
-      .update({ status: newStatus })
-      .eq("id", id);
+  const sendAdminStatusUpdate = async (
+    table: "partner_leads" | "quotes",
+    id: string,
+    status: string,
+  ): Promise<boolean> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-    if (!error) {
-      fetchAdminData();
+    if (!session?.access_token) {
+      alert("Session expired. Please log in again.");
+      return false;
+    }
+
+    const res = await fetch("/api/admin/update-status", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ table, id, status }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert("Update failed: " + (err.error || "Unauthorized"));
+      return false;
+    }
+
+    return true;
+  };
+
+  const updateLeadStatus = async (id: string, newStatus: string) => {
+    const ok = await sendAdminStatusUpdate("partner_leads", id, newStatus);
+    if (ok) {
+      setLeads((prev) =>
+        prev.map((lead) =>
+          lead.id === id ? { ...lead, status: newStatus } : lead,
+        ),
+      );
     }
   };
 
-  // 4. Update Quote Status
   const updateQuoteStatus = async (id: string, newStatus: string) => {
-    const { error } = await supabase
-      .from("quotes")
-      .update({ status: newStatus })
-      .eq("id", id);
-
-    if (!error) {
-      fetchAdminData();
+    const ok = await sendAdminStatusUpdate("quotes", id, newStatus);
+    if (ok) {
+      setQuotes((prev) =>
+        prev.map((q) => (q.id === id ? { ...q, status: newStatus } : q)),
+      );
     }
   };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setIsAdminLoggedIn(false);
+    setAdminEmail("");
   };
 
   return (
@@ -224,7 +267,6 @@ export default function AdminPortalPage() {
       {/* Main Content */}
       <main className="flex-1 p-4 sm:p-8">
         {!isAdminLoggedIn ? (
-          /* ADMIN LOGIN CARD */
           <div className="max-w-md mx-auto mt-10 bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-4">
               <ShieldCheck className="w-6 h-6 text-amber-500" />
@@ -240,13 +282,13 @@ export default function AdminPortalPage() {
             <form onSubmit={handleAdminLogin} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                  Admin Email Address
+                  Email Address
                 </label>
                 <input
                   type="email"
                   required
                   suppressHydrationWarning
-                  placeholder="kohlirishi61@gmail.com"
+                  placeholder="Enter admin email"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500"
@@ -287,7 +329,6 @@ export default function AdminPortalPage() {
             </form>
           </div>
         ) : (
-          /* LOGGED-IN OWNER DASHBOARD */
           <div className="max-w-6xl mx-auto">
             {/* Top Overview Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -438,51 +479,83 @@ export default function AdminPortalPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                {quotes.map((q) => (
-                  <div
-                    key={q.id}
-                    className="bg-stone-900 border border-stone-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-white text-base">
-                          {q.full_name}
-                        </span>
-                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
-                          {q.event_type}
-                        </span>
-                        <a
-                          href={`tel:${q.phone}`}
-                          className="text-xs bg-stone-800 text-emerald-400 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1"
-                        >
-                          <PhoneCall className="w-3 h-3" /> {q.phone}
-                        </a>
-                      </div>
-                      <p className="text-xs text-stone-400">
-                        Date: {q.event_date || "Flexible"} • Location:{" "}
-                        {q.location || "Not specified"}
-                      </p>
-                      <p className="text-xs sm:text-sm text-stone-300 pt-1">
-                        {q.details || "No extra notes provided."}
-                      </p>
-                    </div>
+                {quotes.map((q) => {
+                  const currentStatus = q.status || "New";
+                  const selectStyle =
+                    QUOTE_STATUS_STYLES[currentStatus] ||
+                    QUOTE_STATUS_STYLES.New;
 
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={q.status || "New"}
-                        onChange={(e) =>
-                          updateQuoteStatus(q.id, e.target.value)
-                        }
-                        className="bg-stone-950 border border-stone-700 text-xs font-bold text-white rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500"
-                      >
-                        <option value="New">New Enquiry</option>
-                        <option value="Contacted">Contacted</option>
-                        <option value="Booked">Booked</option>
-                        <option value="Closed">Closed</option>
-                      </select>
+                  return (
+                    <div
+                      key={q.id}
+                      className="bg-stone-900 border border-stone-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-white text-base">
+                            {q.full_name}
+                          </span>
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
+                            {q.event_type}
+                          </span>
+                          <span
+                            className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${selectStyle}`}
+                          >
+                            {currentStatus}
+                          </span>
+                          <a
+                            href={`tel:${q.phone}`}
+                            className="text-xs bg-stone-800 text-emerald-400 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1"
+                          >
+                            <PhoneCall className="w-3 h-3" /> {q.phone}
+                          </a>
+                        </div>
+                        <p className="text-xs text-stone-400">
+                          Date: {q.event_date || "Flexible"} • Location:{" "}
+                          {q.location || "Not specified"}
+                        </p>
+                        <p className="text-xs sm:text-sm text-stone-300 pt-1">
+                          {q.details || "No extra notes provided."}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={currentStatus}
+                          onChange={(e) =>
+                            updateQuoteStatus(q.id, e.target.value)
+                          }
+                          className={`border text-xs font-bold rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-amber-500 transition-colors ${selectStyle}`}
+                        >
+                          <option
+                            value="New"
+                            className="bg-stone-950 text-white"
+                          >
+                            New Enquiry
+                          </option>
+                          <option
+                            value="Contacted"
+                            className="bg-stone-950 text-white"
+                          >
+                            Contacted
+                          </option>
+                          <option
+                            value="Booked"
+                            className="bg-stone-950 text-white"
+                          >
+                            Booked
+                          </option>
+                          <option
+                            value="Closed"
+                            className="bg-stone-950 text-white"
+                          >
+                            Closed
+                          </option>
+                        </select>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {quotes.length === 0 && (
                   <p className="text-center text-stone-500 py-12 text-sm">

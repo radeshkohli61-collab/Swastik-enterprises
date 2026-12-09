@@ -342,7 +342,7 @@ export default function PartnerRewards() {
                   <textarea
                     rows={3}
                     required
-                    placeholder="e.g. Wedding Mandap Decor in Sunderbani, ~500 guests"
+                    placeholder="e.g. Wedding Mandap Decor in , ~500 guests"
                     value={eventDesc}
                     onChange={(e) => setEventDesc(e.target.value)}
                     className="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:border-amber-600"
@@ -725,7 +725,7 @@ export default function PartnerRewards() {
                     <input
                       type="email"
                       required
-                      placeholder="KOHLIRISHI61@GMAIL.COM"
+                      placeholder="Your-Gmail@GMAIL.COM"
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
                       className="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:border-amber-600 uppercase font-mono"
