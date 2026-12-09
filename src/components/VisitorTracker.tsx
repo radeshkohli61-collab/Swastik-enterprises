@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { supabase } from "../lib/supabase";
 
 export default function VisitorTracker() {
   useEffect(() => {
@@ -10,11 +9,15 @@ export default function VisitorTracker() {
     if (sessionStorage.getItem(key)) return;
 
     sessionStorage.setItem(key, "1");
-    supabase.rpc("increment_site_visits").then(({ error }) => {
-      if (error) {
+    fetch("/api/visit", { method: "POST" })
+      .then((res) => {
+        if (!res.ok) {
+          sessionStorage.removeItem(key);
+        }
+      })
+      .catch(() => {
         sessionStorage.removeItem(key);
-      }
-    });
+      });
   }, []);
 
   return null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { PartnerLead, SITE_CONFIG } from "../data/content";
 import { Send, Award, LogOut, ArrowRight } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -10,6 +10,7 @@ export default function PartnerRewards() {
     "none",
   );
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [leads, setLeads] = useState<PartnerLead[]>([]);
 
   // Authenticated Partner Profile State
@@ -32,11 +33,12 @@ export default function PartnerRewards() {
   const [custPhone, setCustPhone] = useState("");
   const [eventDesc, setEventDesc] = useState("");
 
-  // 1. Fetch live leads on load from Supabase
-  const fetchLeads = async () => {
+  // 1. Fetch leads only for the authenticated partner's user_id
+  const fetchLeads = useCallback(async (authUserId: string) => {
     const { data, error } = await supabase
       .from("partner_leads")
       .select("*")
+      .eq("user_id", authUserId)
       .order("created_at", { ascending: false });
 
     if (!error && data) {
@@ -60,49 +62,66 @@ export default function PartnerRewards() {
       );
       setLeads(formattedLeads);
     }
-  };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchLeads();
   }, []);
 
-  // 2. Supabase Auth Login + Fetch Partner Profile
+  const loadPartnerSession = useCallback(
+    async (authUserId: string, authEmail: string) => {
+      const cleanEmail = authEmail.toLowerCase().trim();
+      const { data: profile } = await supabase
+        .from("partners")
+        .select("*")
+        .eq("id", authUserId)
+        .single();
+
+      setUserId(authUserId);
+      setPartnerProfile({
+        name: profile?.name || cleanEmail.split("@")[0],
+        email: profile?.email || cleanEmail,
+        phone: profile?.phone || "",
+        upi: profile?.upi || profile?.upi_id || "",
+      });
+      setIsLoggedIn(true);
+      await fetchLeads(authUserId);
+    },
+    [fetchLeads],
+  );
+
+  useEffect(() => {
+    const initSession = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session?.user?.id && session.user.email) {
+        await loadPartnerSession(session.user.id, session.user.email);
+      }
+    };
+    initSession();
+  }, [loadPartnerSession]);
+
+  // 2. Supabase Auth Login + Fetch Partner Profile & Own Leads
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = emailInput.toLowerCase().trim();
     if (!cleanEmail || !passwordInput) return;
 
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password: passwordInput,
-    });
+    const { data: authData, error: authError } =
+      await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: passwordInput,
+      });
 
-    if (authError) {
-      alert("Login failed: " + authError.message);
+    if (authError || !authData.user) {
+      alert("Login failed: " + (authError?.message || "Invalid credentials"));
       return;
     }
 
-    // Load partner's profile details (UPI, phone, name)
-    const { data: profile } = await supabase
-      .from("partners")
-      .select("*")
-      .eq("email", cleanEmail)
-      .single();
-
-    setPartnerProfile({
-      name: profile?.name || cleanEmail.split("@")[0],
-      email: cleanEmail,
-      phone: profile?.phone || "",
-      upi: profile?.upi || "",
-    });
-    setIsLoggedIn(true);
+    await loadPartnerSession(authData.user.id, cleanEmail);
     setModalMode("none");
     setEmailInput("");
     setPasswordInput("");
   };
 
-  // 3. Supabase Auth Registration + Save Partner Profile
+  // 3. Supabase Auth Registration + Save Partner Profile with Error Check
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = emailInput.toLowerCase().trim();
@@ -117,7 +136,7 @@ export default function PartnerRewards() {
       return;
     }
 
-    const { error: authError } = await supabase.auth.signUp({
+    const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: passwordInput,
     });
@@ -127,16 +146,22 @@ export default function PartnerRewards() {
       return;
     }
 
-    // Save partner details in partners table
-    await supabase.from("partners").insert([
-      {
-        name: nameInput,
-        email: cleanEmail,
-        phone: phoneInput,
-        upi: upiInput,
-        password: "MANAGED_BY_SUPABASE_AUTH",
-      },
-    ]);
+    if (authData.user?.id) {
+      const { error: profileError } = await supabase.from("partners").upsert([
+        {
+          id: authData.user.id,
+          name: nameInput.trim(),
+          email: cleanEmail,
+          phone: phoneInput.trim(),
+          upi: upiInput.trim(),
+        },
+      ]);
+
+      if (profileError) {
+        alert("Registration error saving profile: " + profileError.message);
+        return;
+      }
+    }
 
     alert(
       "Registration successful! Please check your email if verification is enabled, or log in now.",
@@ -173,22 +198,24 @@ export default function PartnerRewards() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setIsLoggedIn(false);
+    setUserId(null);
+    setLeads([]);
   };
 
-  // 6. Insert new referral lead into Supabase
+  // 6. Insert new referral lead (server trigger sets partner details, status, and reward)
   const handleLeadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!userId) {
+      alert("Please log in first to submit a lead.");
+      return;
+    }
 
     const { error } = await supabase.from("partner_leads").insert([
       {
-        partner_name: partnerProfile.name,
-        partner_phone: partnerProfile.phone,
-        partner_upi: partnerProfile.upi,
-        customer_name: custName,
-        customer_phone: custPhone,
-        event_details: eventDesc,
-        status: "Pending",
-        reward_amount: 1000,
+        user_id: userId,
+        customer_name: custName.trim(),
+        customer_phone: custPhone.trim(),
+        event_details: eventDesc.trim(),
       },
     ]);
 
@@ -200,15 +227,13 @@ export default function PartnerRewards() {
     setCustName("");
     setCustPhone("");
     setEventDesc("");
-    fetchLeads();
+    await fetchLeads(userId);
     alert(
       "Lead submitted successfully! You will receive ₹1,000 to your UPI once verified.",
     );
   };
 
-  const myLeads = leads.filter(
-    (l) => l.partnerName.toLowerCase() === partnerProfile.name.toLowerCase(),
-  );
+  const myLeads = leads;
 
   const totalSubmittedCount = myLeads.length;
   const verifiedLeadsCount = myLeads.filter(

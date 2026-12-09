@@ -3,7 +3,6 @@
 import { useState, FormEvent } from "react";
 import { SITE_CONFIG } from "../data/content";
 import { Send } from "lucide-react";
-import { supabase } from "../lib/supabase";
 
 export default function QuoteForm() {
   const [formData, setFormData] = useState({
@@ -20,22 +19,27 @@ export default function QuoteForm() {
     e.preventDefault();
     setIsSubmitting(true);
 
-    // Save quote inquiry to Supabase database
-    const { error } = await supabase.from("quotes").insert([
-      {
-        full_name: formData.name,
-        phone: formData.phone,
-        event_type: formData.eventType,
-        event_date: formData.eventDate || null,
-        location: formData.venue,
-        guest_count: "Not specified",
-        details: formData.notes,
-        status: "New",
-      },
-    ]);
+    try {
+      const res = await fetch("/api/quotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: formData.name,
+          phone: formData.phone,
+          event_type: formData.eventType,
+          event_date: formData.eventDate || null,
+          location: formData.venue,
+          guest_count: "Not specified",
+          details: formData.notes,
+        }),
+      });
 
-    if (error) {
-      console.error("Error saving quote to Supabase:", error.message);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        console.error("Error saving quote:", err.error || res.statusText);
+      }
+    } catch (err) {
+      console.error("Network error saving quote:", err);
     }
 
     setIsSubmitting(false);
