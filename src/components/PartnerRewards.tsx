@@ -67,11 +67,32 @@ export default function PartnerRewards() {
   const loadPartnerSession = useCallback(
     async (authUserId: string, authEmail: string) => {
       const cleanEmail = authEmail.toLowerCase().trim();
-      const { data: profile } = await supabase
+      let { data: profile } = await supabase
         .from("partners")
         .select("*")
         .eq("id", authUserId)
-        .single();
+        .maybeSingle();
+
+      if (!profile) {
+        const fallbackName = cleanEmail.split("@")[0];
+        const { data: insertedProfile } = await supabase
+          .from("partners")
+          .upsert(
+            [
+              {
+                id: authUserId,
+                name: fallbackName,
+                email: cleanEmail,
+                phone: "",
+                upi: "",
+              },
+            ],
+            { onConflict: "id" },
+          )
+          .select("*")
+          .maybeSingle();
+        profile = insertedProfile;
+      }
 
       setUserId(authUserId);
       setPartnerProfile({
@@ -141,24 +162,36 @@ export default function PartnerRewards() {
     setPasswordInput("");
   };
 
-  // 3. Supabase Auth Registration + Save Partner Profile with Error Check
+  // 3. Supabase Auth Registration (profile is created automatically by auth.users trigger)
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = emailInput.toLowerCase().trim();
+    const cleanPhone = phoneInput.replace(/\D/g, "");
+
     if (
       !cleanEmail ||
       !passwordInput ||
-      !nameInput ||
-      !phoneInput ||
-      !upiInput
+      !nameInput.trim() ||
+      !/^[0-9]{10}$/.test(cleanPhone) ||
+      !upiInput.trim()
     ) {
-      alert("Please fill in all registration fields including your UPI ID.");
+      alert(
+        "Please fill in all registration fields including a 10-digit mobile number and UPI ID.",
+      );
       return;
     }
 
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: passwordInput,
+      options: {
+        emailRedirectTo: `${window.location.origin}/`,
+        data: {
+          name: nameInput.trim(),
+          phone: cleanPhone,
+          upi: upiInput.trim(),
+        },
+      },
     });
 
     if (authError) {
@@ -166,25 +199,24 @@ export default function PartnerRewards() {
       return;
     }
 
-    if (authData.user?.id) {
-      const { error: profileError } = await supabase.from("partners").upsert([
-        {
-          id: authData.user.id,
-          name: nameInput.trim(),
-          email: cleanEmail,
-          phone: phoneInput.trim(),
-          upi: upiInput.trim(),
-        },
-      ]);
-
-      if (profileError) {
-        alert("Registration error saving profile: " + profileError.message);
-        return;
-      }
+    // Only upsert from client if email confirmation is disabled and a session is active immediately
+    if (authData.session && authData.user?.id) {
+      await supabase.from("partners").upsert(
+        [
+          {
+            id: authData.user.id,
+            name: nameInput.trim(),
+            email: cleanEmail,
+            phone: cleanPhone,
+            upi: upiInput.trim(),
+          },
+        ],
+        { onConflict: "id" },
+      );
     }
 
     alert(
-      "Registration successful! Please check your email if verification is enabled, or log in now.",
+      "Registration successful! Please check your email to confirm your account, then log in.",
     );
     setModalMode("login");
     setNameInput("");
@@ -370,14 +402,23 @@ export default function PartnerRewards() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Customer Phone *
+                    Customer Phone (10 digits) *
                   </label>
                   <input
                     type="tel"
                     required
-                    placeholder="+91 XXXXX XXXXX"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    title="Please enter a valid 10-digit mobile number"
+                    placeholder="9876543210"
                     value={custPhone}
-                    onChange={(e) => setCustPhone(e.target.value)}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 10);
+                      setCustPhone(digitsOnly);
+                    }}
                     className="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm focus:outline-none focus:border-amber-600"
                   />
                 </div>

@@ -14,16 +14,45 @@ export default function QuoteForm() {
     notes: "",
   });
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
+    const cleanPhone = formData.phone.replace(/\D/g, "");
+    const cleanVenueAndNotes = formData.notes.trim();
+
+    if (!/^[0-9]{10}$/.test(cleanPhone)) {
+      alert("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    if (!cleanVenueAndNotes) {
+      alert("Please enter the Venue / Location & Requirements.");
+      return;
+    }
+
+    try {
+      await fetch("/api/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          phone: cleanPhone,
+          eventType: formData.eventType,
+          eventDate: formData.eventDate,
+          venue: cleanVenueAndNotes,
+          notes: cleanVenueAndNotes,
+        }),
+      });
+    } catch {
+      // Continue to WhatsApp even if network fails
+    }
+
     const message = `*New Event Enquiry - ${SITE_CONFIG.name}*
-*Name:* ${formData.name}
-*Phone:* ${formData.phone}
+*Name:* ${formData.name.trim()}
+*Phone:* ${cleanPhone}
 *Event Type:* ${formData.eventType}
 *Date:* ${formData.eventDate || "Not decided"}
-*Venue/City:* ${formData.venue || "Not decided"}
-*Requirements:* ${formData.notes || "N/A"}`;
+*Venue / Location & Requirements:* ${cleanVenueAndNotes}`;
 
     const whatsappUrl = `https://wa.me/${SITE_CONFIG.whatsappNumber}?text=${encodeURIComponent(
       message,
@@ -71,11 +100,18 @@ export default function QuoteForm() {
             <input
               type="tel"
               required
-              placeholder="+91 XXXXX XXXXX"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
+              title="Please enter a valid 10-digit mobile number"
+              placeholder="9876543210"
               value={formData.phone}
-              onChange={(e) =>
-                setFormData({ ...formData, phone: e.target.value })
-              }
+              onChange={(e) => {
+                const digitsOnly = e.target.value
+                  .replace(/\D/g, "")
+                  .slice(0, 10);
+                setFormData({ ...formData, phone: digitsOnly });
+              }}
               className="w-full rounded-xl bg-stone-900 border border-stone-700 px-4 py-3 text-white focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -114,18 +150,19 @@ export default function QuoteForm() {
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="sm:col-span-2 md:col-span-2">
             <label className="block text-sm font-medium text-stone-300 mb-2">
-              Venue / Location &amp; Requirements
+              Venue / Location & Requirements *
             </label>
             <textarea
+              required
               rows={3}
-              placeholder="Tell us about your venue, approximate guest count, or specific tent/decor requirements..."
+              placeholder="Enter your event venue/city and requirements..."
               value={formData.notes}
               onChange={(e) =>
                 setFormData({ ...formData, notes: e.target.value })
               }
-              className="w-full rounded-xl bg-stone-900 border border-stone-700 px-4 py-3 text-white focus:outline-none focus:border-amber-500"
+              className="w-full rounded-xl bg-[#181412] border border-stone-700/80 px-4 py-3 text-white placeholder:text-stone-500 focus:outline-none focus:border-amber-500 transition-colors resize-none"
             />
           </div>
 

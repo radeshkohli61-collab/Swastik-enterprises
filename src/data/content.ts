@@ -252,48 +252,48 @@ export interface GalleryItem {
 }
 
 export const GALLERY_ITEMS: GalleryItem[] = [
-  {
-    id: "gal-1",
-    title: "Royal Floral Mandap Setup",
-    category: "Weddings",
-    location: "Sunderbani",
-    imageUrl: "/gallery/wedding-mandap.jpg",
-  },
-  {
-    id: "gal-2",
-    title: "Waterproof German Hanger & Chandelier Canopy",
-    category: "Tent & Lighting",
-    location: "Rajouri",
-    imageUrl: "/gallery/german-hanger.jpg",
-  },
-  {
-    id: "gal-3",
-    title: "Vibrant Marigold Haldi Courtyard",
-    category: "Weddings",
-    location: "Jammu",
-    imageUrl: "/gallery/haldi-setup.jpg",
-  },
-  {
-    id: "gal-4",
-    title: "LED Truss & Sangeet Dance Floor",
-    category: "Tent & Lighting",
-    location: "Sunderbani",
-    imageUrl: "/gallery/sangeet-lighting.jpg",
-  },
-  {
-    id: "gal-5",
-    title: "Pastel Balloon & Floral Milestone Stage",
-    category: "Celebrations",
-    location: "Nowshera",
-    imageUrl: "/gallery/birthday-decor.jpg",
-  },
-  {
-    id: "gal-6",
-    title: "Institutional Annual Day Stage & AV",
-    category: "Corporate",
-    location: "Jammu",
-    imageUrl: "/gallery/corporate-stage.jpg",
-  },
+  //   {
+  //     id: "gal-1",
+  //     title: "Royal Floral Mandap Setup",
+  //     category: "Weddings",
+  //     location: "Sunderbani",
+  //     imageUrl: "/gallery/wedding-mandap.jpg",
+  //   },
+  //   {
+  //     id: "gal-2",
+  //     title: "Waterproof German Hanger & Chandelier Canopy",
+  //     category: "Tent & Lighting",
+  //     location: "Rajouri",
+  //     imageUrl: "/gallery/german-hanger.jpg",
+  //   },
+  //   {
+  //     id: "gal-3",
+  //     title: "Vibrant Marigold Haldi Courtyard",
+  //     category: "Weddings",
+  //     location: "Jammu",
+  //     imageUrl: "/gallery/haldi-setup.jpg",
+  //   },
+  //   {
+  //     id: "gal-4",
+  //     title: "LED Truss & Sangeet Dance Floor",
+  //     category: "Tent & Lighting",
+  //     location: "Sunderbani",
+  //     imageUrl: "/gallery/sangeet-lighting.jpg",
+  //   },
+  //   {
+  //     id: "gal-5",
+  //     title: "Pastel Balloon & Floral Milestone Stage",
+  //     category: "Celebrations",
+  //     location: "Nowshera",
+  //     imageUrl: "/gallery/birthday-decor.jpg",
+  //   },
+  //   {
+  //     id: "gal-6",
+  //     title: "Institutional Annual Day Stage & AV",
+  //     category: "Corporate",
+  //     location: "Jammu",
+  //     imageUrl: "/gallery/corporate-stage.jpg",
+  //   },
 ];
 
 export interface PartnerLead {
@@ -318,7 +318,7 @@ export interface GoogleReview {
   eventType?: string;
 }
 
-export const GOOGLE_PROFILE_LINK = "https://maps.app.goo.gl/jy9rCS5GN4xahMhw6"; // Replace with your Google Business Profile share link
+export const GOOGLE_PROFILE_LINK = "https://share.google/pMwyYAHWvcIh90Qqq"; // Replace with your Google Business Profile share link
 
 export const GOOGLE_REVIEWS: GoogleReview[] = [
   {
@@ -344,32 +344,5 @@ export const GOOGLE_REVIEWS: GoogleReview[] = [
     timeAgo: "2 months ago",
     text: "Best tent and decor service in Sunderbani. Their lighting and floral decoration made our family function memorable.",
     eventType: "Family Celebration",
-  },
-];
-
-export const INITIAL_LEADS: PartnerLead[] = [
-  {
-    id: "LEAD-101",
-    partnerName: "Rahul Sharma",
-    partnerPhone: "9876543210",
-    partnerUpi: "rahul@oksbi",
-    customerName: "Vikram Malhotra",
-    customerPhone: "9123456789",
-    eventDetails: "Wedding Mandap & Decor in Sunderbani",
-    status: "Pending",
-    rewardAmount: 1000,
-    dateSubmitted: "2026-06-05",
-  },
-  {
-    id: "LEAD-102",
-    partnerName: "Amit Verma",
-    partnerPhone: "9988776655",
-    partnerUpi: "amit@paytm",
-    customerName: "Sunita Devi",
-    customerPhone: "9811223344",
-    eventDetails: "German Hanger Tent for Function",
-    status: "Verified & Paid",
-    rewardAmount: 1000,
-    dateSubmitted: "2026-06-01",
   },
 ];

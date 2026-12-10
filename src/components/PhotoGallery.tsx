@@ -24,11 +24,12 @@ export interface MediaItem extends GalleryItem {
   videoUrl?: string;
 }
 
+// Rearrange video items in the exact order you want them to appear
 const VIDEO_GALLERY_ITEMS: MediaItem[] = [
   {
     id: "vid-1",
-    title: "Full Event Walkthrough",
-    category: "Tent House",
+    title: "Golden Elegance-Grand Wedding",
+    category: "Weddings",
     location: "Sunderbani",
     imageUrl: "",
     type: "video",
@@ -36,48 +37,75 @@ const VIDEO_GALLERY_ITEMS: MediaItem[] = [
   },
   {
     id: "vid-2",
-    title: "Grand Mandap Setup",
+    title: "Pink & White Elegance-Décor",
     category: "Weddings",
-    location: "Jammu",
+    location: "Sunderbani",
     imageUrl: "",
     type: "video",
     videoUrl: "/videos/event2.mp4",
   },
   {
     id: "vid-3",
-    title: "Lighting & Sound Array",
+    title: "Royal Gold & Champagne Décor",
     category: "Lighting",
-    location: "Rajouri",
+    location: "Sunderbani",
     imageUrl: "",
     type: "video",
     videoUrl: "/videos/event3.mp4",
   },
   {
     id: "vid-4",
-    title: "VIP Party Seating",
-    category: "Tent House",
+    title: "Maroon & Antique Gold-Décor",
+    category: "Lighting",
     location: "Sunderbani",
     imageUrl: "",
     type: "video",
     videoUrl: "/videos/event4.mp4",
   },
   {
-    id: "vid-5",
-    title: "Political Rally Stage",
-    category: "Government Tenders",
-    location: "Jammu",
-    imageUrl: "",
-    type: "video",
-    videoUrl: "/videos/govt-tender2.mp4",
-  },
-  {
-    id: "vid-6",
+    id: "vid-9",
     title: "LED Counter Display",
     category: "Lighting",
     location: "Sunderbani",
     imageUrl: "",
     type: "video",
     videoUrl: "/videos/led-counter.mp4",
+  },
+  {
+    id: "vid-5",
+    title: "Burgundy & Blush Pink-Décor",
+    category: "Weddings",
+    location: "Sunderbani",
+    imageUrl: "",
+    type: "video",
+    videoUrl: "/videos/event5.mp4",
+  },
+  {
+    id: "vid-6",
+    title: "Royal Maroon Floral Gateway",
+    category: "Lighting",
+    location: "Sunderbani",
+    imageUrl: "",
+    type: "video",
+    videoUrl: "/videos/event6.mp4",
+  },
+  {
+    id: "vid-7",
+    title: "Pink & Gold Floral-Decor",
+    category: "Lighting",
+    location: "Sunderbani",
+    imageUrl: "",
+    type: "video",
+    videoUrl: "/videos/event7.mp4",
+  },
+  {
+    id: "vid-8",
+    title: "Corporate Conference-PCI",
+    category: "Corporate",
+    location: "Svs College",
+    imageUrl: "",
+    type: "video",
+    videoUrl: "/videos/govt-tender2.mp4",
   },
 ];
 
@@ -103,11 +131,8 @@ export default function PhotoGallery() {
       ? allMedia
       : allMedia.filter((item) => item.category === selectedCategory);
 
-  // Swap order: reverse the filtered items so last items appear first
-  const reversedItems = [...filteredItems].reverse();
-
   // Show only first 6 items unless "Show More" is clicked
-  const displayedItems = showAll ? reversedItems : reversedItems.slice(0, 6);
+  const displayedItems = showAll ? filteredItems : filteredItems.slice(0, 6);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -143,7 +168,7 @@ export default function PhotoGallery() {
           </p>
         </div>
 
-        {/* Category Filter Buttons */}
+        {/* Category Filter Buttons
         <div className="flex flex-wrap justify-center gap-2.5 mb-12">
           {GALLERY_CATEGORIES.map((category) => (
             <button
@@ -161,7 +186,7 @@ export default function PhotoGallery() {
               {category}
             </button>
           ))}
-        </div>
+        </div> */}
 
         {/* Gallery Grid (Vertical Instagram Ratio: aspect-[9/16]) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -221,7 +246,7 @@ export default function PhotoGallery() {
         </div>
 
         {/* Show More / Show Less Button */}
-        {reversedItems.length > 6 && (
+        {filteredItems.length > 6 && (
           <div className="text-center mt-12">
             <button
               onClick={() => setShowAll(!showAll)}
@@ -233,7 +258,7 @@ export default function PhotoGallery() {
                 </>
               ) : (
                 <>
-                  View More Portfolio ({reversedItems.length - 6} more){" "}
+                  View More Portfolio ({filteredItems.length - 6} more){" "}
                   <ChevronDown className="w-4 h-4" />
                 </>
               )}
@@ -326,8 +351,8 @@ function VideoCard({
   setActiveVideoId: (id: string | null) => void;
   onOpenLightbox: () => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [hasEnded, setHasEnded] = useState(false);
   const [thumbnailUrl, setThumbnailUrl] = useState<string>("");
 
   const isPlaying = activeVideoId === item.id;
@@ -360,6 +385,25 @@ function VideoCard({
     }
   }, [isPlaying]);
 
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry.isIntersecting && activeVideoId === item.id) {
+          videoRef.current?.pause();
+          setActiveVideoId(null);
+        }
+      },
+      { threshold: 0.25 },
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeVideoId, item.id, setActiveVideoId]);
+
   const togglePlay = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!videoRef.current) return;
@@ -368,20 +412,12 @@ function VideoCard({
       setActiveVideoId(null);
     } else {
       setActiveVideoId(item.id);
-      setHasEnded(false);
     }
-  };
-
-  const handleRestart = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!videoRef.current) return;
-    videoRef.current.currentTime = 0;
-    setActiveVideoId(item.id);
-    setHasEnded(false);
   };
 
   return (
     <div
+      ref={cardRef}
       onClick={onOpenLightbox}
       onContextMenu={blockMediaAction}
       onDoubleClick={blockMediaAction}
@@ -397,17 +433,14 @@ function VideoCard({
         disablePictureInPicture
         onContextMenu={blockMediaAction}
         onDoubleClick={blockMediaAction}
-        onEnded={() => {
-          setActiveVideoId(null);
-          setHasEnded(true);
-        }}
+        onEnded={() => setActiveVideoId(null)}
         className="absolute inset-0 w-full h-full object-cover"
       />
 
       <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-        {(hasEnded || !isPlaying) && (
+        {!isPlaying && (
           <button
-            onClick={hasEnded ? handleRestart : togglePlay}
+            onClick={togglePlay}
             className="px-2.5 py-1 rounded-full bg-black/70 hover:bg-black text-amber-400 backdrop-blur-xs text-[10px] font-bold tracking-wider inline-flex items-center gap-1 border border-amber-500/30 transition-all shadow-md"
           >
             <RotateCcw className="w-3 h-3" /> Restart
